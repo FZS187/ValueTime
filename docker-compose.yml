@@ -1,0 +1,90 @@
+version: "3.8"
+
+services:
+  spletni-streznik:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM php:8.2-apache
+        RUN docker-php-ext-install pdo pdo_mysql
+        RUN a2enmod rewrite
+        RUN echo "ServerName localhost" >> /etc/apache2/apache2.conf
+
+        # Enable error display for debugging
+        RUN echo "display_errors = On" >> /usr/local/etc/php/php.ini
+        RUN echo "error_reporting = E_ALL" >> /usr/local/etc/php/php.ini
+
+        COPY ./data/www /var/www/html/
+        RUN chown -R www-data:www-data /var/www/html
+        RUN chmod -R 755 /var/www/html
+    container_name: php-backend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:80"
+    volumes:
+      - ./data/www:/var/www/html
+    environment:
+      - DB_HOST=mysql
+      - DB_NAME=todolist
+      - DB_USER=root
+      - DB_PASSWORD=superVarnoGeslo
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    hostname: mysql
+    restart: unless-stopped
+    environment:
+      - MYSQL_ROOT_PASSWORD=superVarnoGeslo
+      - MYSQL_DATABASE=todolist
+      - MYSQL_USER=user
+      - MYSQL_PASSWORD=userpass
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "127.0.0.1:3307:3306"
+    networks:
+      - app-network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-u",
+          "root",
+          "-psuperVarnoGeslo",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin:latest
+    container_name: phpmyadmin
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8001:80"
+    environment:
+      PMA_HOST: mysql
+      PMA_USER: root
+      PMA_PASSWORD: superVarnoGeslo
+    depends_on:
+      - mysql
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  db_data:
